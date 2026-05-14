@@ -48,8 +48,9 @@ def hamming74_encode(bits):
     if not np.all((bits == 0) | (bits == 1)):
         raise ValueError('bits 只能包含 0 或 1')
 
-    # TODO: 将 bits reshape 为 (-1, 4)，再与 HAMMING_G 相乘并对 2 取模。
-    raise NotImplementedError('请实现 Hamming(7,4) 编码')
+    blocks = bits.reshape(-1, 4)
+    encoded = (blocks @ HAMMING_G) % 2
+    return encoded.reshape(-1)
 
 
 def hamming74_syndrome(codewords):
@@ -70,8 +71,12 @@ def hamming74_syndrome(codewords):
     if codewords.shape[1] != 7:
         raise ValueError('每个 Hamming(7,4) 码字长度必须为 7')
 
-    # TODO: 计算 s = r H^T mod 2。
-    raise NotImplementedError('请实现伴随式计算')
+    if codewords.ndim != 2:
+        raise ValueError('codewords 必须是一维或二维数组')
+    if not np.all((codewords == 0) | (codewords == 1)):
+        raise ValueError('codewords 只能包含 0 或 1')
+
+    return (codewords @ HAMMING_H.T) % 2
 
 
 def hamming74_decode(received):
@@ -94,8 +99,22 @@ def hamming74_decode(received):
     if received.ndim != 1 or len(received) % 7 != 0:
         raise ValueError('received 必须是一维数组，长度为 7 的倍数')
 
-    # TODO: 使用 hamming74_syndrome 完成单比特纠错，并返回前 4 个信息位。
-    raise NotImplementedError('请实现 Hamming(7,4) 译码')
+    if not np.all((received == 0) | (received == 1)):
+        raise ValueError('received 只能包含 0 或 1')
+
+    codewords = received.reshape(-1, 7).copy()
+    syndromes = hamming74_syndrome(codewords)
+    syndrome_table = HAMMING_H.T
+
+    for row_index, syndrome in enumerate(syndromes):
+        if np.all(syndrome == 0):
+            continue
+        matches = np.where(np.all(syndrome_table == syndrome, axis=1))[0]
+        if len(matches) == 1:
+            error_position = matches[0]
+            codewords[row_index, error_position] ^= 1
+
+    return codewords[:, :4].reshape(-1)
 
 
 def convolutional_encode(bits):
@@ -152,11 +171,11 @@ def run_coding_demo():
             'Hamming(7,4) 编码前后 BER 对比',
             'coding_ber_curve.png',
         )
-        print('✅ 已生成 results/coding_ber_curve.png')
+        print('[OK] 已生成 results/coding_ber_curve.png')
     except NotImplementedError as error:
-        print(f'⏸️ 尚未完成核心函数：{error}')
+        print(f'[TODO] 尚未完成核心函数：{error}')
     except Exception as error:
-        print(f'❌ Part 1 运行失败：{error}')
+        print(f'[ERROR] Part 1 运行失败：{error}')
 
 
 if __name__ == '__main__':
