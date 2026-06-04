@@ -124,11 +124,22 @@ def convolutional_encode(bits):
     默认在末尾添加 2 个 0 作为尾比特，使状态回到全零。
     """
     bits = np.asarray(bits, dtype=int)
+    if bits.ndim != 1:
+        raise ValueError('bits 必须是一维数组')
     if not np.all((bits == 0) | (bits == 1)):
         raise ValueError('bits 只能包含 0 或 1')
 
-    # TODO: 选做任务，可参考课件第6章卷积码部分。
-    raise NotImplementedError('选做：请实现卷积码编码')
+    state = [0, 0]
+    encoded = []
+    for bit in np.concatenate([bits, np.zeros(2, dtype=int)]):
+        current = int(bit)
+        previous_1, previous_2 = state
+        encoded.extend([
+            current ^ previous_1 ^ previous_2,
+            current ^ previous_2,
+        ])
+        state = [current, previous_1]
+    return np.asarray(encoded, dtype=int)
 
 
 def viterbi_decode_hard(received_bits):
@@ -136,11 +147,49 @@ def viterbi_decode_hard(received_bits):
     选做：实现 (2,1,3) 卷积码硬判决 Viterbi 译码。
     """
     received_bits = np.asarray(received_bits, dtype=int)
+    if received_bits.ndim != 1:
+        raise ValueError('received_bits 必须是一维数组')
     if len(received_bits) % 2 != 0:
         raise ValueError('卷积码接收序列长度必须是 2 的倍数')
+    if not np.all((received_bits == 0) | (received_bits == 1)):
+        raise ValueError('received_bits 只能包含 0 或 1')
 
-    # TODO: 选做任务，可使用汉明距离作为路径度量。
-    raise NotImplementedError('选做：请实现 Viterbi 硬判决译码')
+    symbols = received_bits.reshape(-1, 2)
+    num_steps = len(symbols)
+    num_states = 4
+    metrics = np.full(num_states, np.inf)
+    metrics[0] = 0.0
+    previous_states = np.full((num_steps, num_states), -1, dtype=int)
+    previous_inputs = np.full((num_steps, num_states), -1, dtype=int)
+
+    for step_index, received_pair in enumerate(symbols):
+        next_metrics = np.full(num_states, np.inf)
+        for state in range(num_states):
+            if not np.isfinite(metrics[state]):
+                continue
+            previous_1 = (state >> 1) & 1
+            previous_2 = state & 1
+            for input_bit in (0, 1):
+                expected = np.array([
+                    input_bit ^ previous_1 ^ previous_2,
+                    input_bit ^ previous_2,
+                ], dtype=int)
+                next_state = (input_bit << 1) | previous_1
+                branch_metric = np.sum(expected != received_pair)
+                candidate_metric = metrics[state] + branch_metric
+                if candidate_metric < next_metrics[next_state]:
+                    next_metrics[next_state] = candidate_metric
+                    previous_states[step_index, next_state] = state
+                    previous_inputs[step_index, next_state] = input_bit
+        metrics = next_metrics
+
+    state = 0 if np.isfinite(metrics[0]) else int(np.argmin(metrics))
+    decoded = np.zeros(num_steps, dtype=int)
+    for step_index in range(num_steps - 1, -1, -1):
+        decoded[step_index] = previous_inputs[step_index, state]
+        state = previous_states[step_index, state]
+
+    return decoded[:-2] if len(decoded) >= 2 else decoded
 
 
 def run_coding_demo():
